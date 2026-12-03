@@ -126,7 +126,7 @@ clock/
 
 ## 9. 가벼움 예산
 
-- 렌더는 초 경계 정렬 `setTimeout` 1초 1회. 초침 같은 연속 움직임은 CSS `transform` 애니메이션만 사용(합성 스레드).
+- 렌더는 초 경계 정렬 `setTimeout` 1초 1회. 시계 바늘은 초 단위로 갱신하고, 타이머가 울릴 때만 CSS 깜빡임 애니메이션을 사용합니다.
 - 대기 중 목표: CPU 평균 1% 미만, 메모리 250MB 미만(측정해 보고).
 - 잔상 방지 이동은 넣지 않습니다(2026-11-11 사용자 지시).
 
@@ -200,11 +200,12 @@ clock/
 | 항목 | 결정 |
 |---|---|
 | 요청 | `GET <url>/api/clock/events?days=8`, `Authorization: Bearer <시계 토큰>`, `If-None-Match`(직전 ETag), 10초 제한, 리다이렉트 거부. 주소는 https만(이 PC 안의 `http://127.0.0.1`·`localhost` 제외)이라 토큰이 평문으로 나가지 않음 |
-| 응답 | `{ people:[{id,name}], memos:[{text,who}](테토커플 1.6.0, 새것이 위 — 메모 칸 맨 앞 '우리' 묶음, 구글 메모를 켠 사람이 없으면 이름표 없이), events:[{title,location,allDay,start,end,who: 'couple' 또는 <사람 id>}] }`. `start`·`end`는 오프셋 없는 `YYYY-MM-DDTHH:MM[:SS]`(한국시각으로 해석)·오프셋 있는 ISO·종일이면 `YYYY-MM-DD`. **종일 일정의 `end`는 포함하지 않는 날짜**(구글과 같은 규칙, 같거나 없으면 하루) |
+| 응답 | `{ people:[{id,name,nameZh,color}](테토커플 1.6.9: 중국어 이름·사람 색 #rrggbb), coupleColor(1.6.9: '함께' 색), memos:[{text,who}](테토커플 1.6.0, 새것이 위 — 메모 칸 맨 앞 '우리' 묶음, 구글 메모를 켠 사람이 없으면 이름표 없이), events:[{title,location,allDay,start,end,who: 'couple' 또는 <사람 id>}] }`. `start`·`end`는 오프셋 없는 `YYYY-MM-DDTHH:MM[:SS]`(한국시각으로 해석)·오프셋 있는 ISO·종일이면 `YYYY-MM-DD`. **종일 일정의 `end`는 포함하지 않는 날짜**(구글과 같은 규칙, 같거나 없으면 하루) |
 | 비공개 | 비공개 일정은 서버가 이 엔드포인트로 **보내지 않음**(서버 보장). 시계는 받은 것을 걸러내지 않고 그대로 표시함 |
 | 토큰 | `safeStorage`로 암호화한 `couple-token.bin`(구글 토큰과 같은 원칙, 평문 저장 금지·보관소를 못 쓰면 저장 안 함). 설정·화면(렌더러)·로그에 남지 않고, 연결 해제 때 파일 삭제 |
 | 갱신 | sync.js `couple` 작업, 1분 주기. 실패하면 마지막 일정을 유지하고 지수 백오프(최대 30분). 연결 필요(401·403·토큰 없음)·나쁜 주소는 백오프 없이 정상 주기. 304는 그대로 둠. 주소를 바꾸면 옛 일정과 ETag를 버림. `cache.json`의 `couple`에 저장해 재시작·오프라인에도 마지막 정보를 보임 |
-| 합치기 | model.js `mergeEvents(people, lang, sharedLabel, couple)`. 같은 일정은 구글 일정과 같은 규칙(시작+제목)으로 한 번만. 출처는 서버 판정이 우선: `who='couple'` → 공유 문구('우리'), 사람 id → 그 사람 이름(목록에 없으면 표시 없음). 커플 앱이 켜져 있으면 출처 표시를 항상 켬 |
+| 합치기 | model.js `mergeEvents(people, lang, sharedLabel, couple)`. 같은 일정은 구글 일정과 같은 규칙(시작+제목)으로 한 번만. 출처는 서버 판정이 우선: `who='couple'` → 공유 문구('우리'), 사람 id → 그 사람 이름(목록에 없으면 표시 없음, 중국어 화면은 nameZh). 커플 앱이 켜져 있으면 출처 표시를 항상 켬. 출처 색(whoColor): '함께'는 coupleColor, 사람은 그 사람 color — 테마 공용 K.setName 5번째 인자로 넘기면 `.w[data-c]`(who.css)가 그 색 알약으로 그린다. 주간 칸은 firstWhoColor |
+| 쓴 사람 | 우리 메모 한 줄 = `{ text, who(이름), color }`(buildMemoGroups). K.memoGroups 가 글(.lt) 뒤에 뱃지(.mw)를 붙이고 줄을 flex 로 둬 글만 말줄임(who.css). 옛 캐시의 글자 메모는 그대로 |
 | 상태 | 일정 상태 줄(`status.calendar`)에 이어 붙임('커플 앱 갱신 실패 · 19:20 기준', 연결 필요, 토큰 보관 불가). 테마 계약은 바뀌지 않음 |
 | 설정창 | 연결 탭 '커플 앱' 섹션: 주소·토큰 붙여넣기·연결(저장 전에 한 번 받아 보고 맞으면 저장)/해제·상태 점. 3언어 |
 | 구글과의 관계 | 커플 앱을 켜면 사람별 구글 캘린더는 기존처럼 사용자가 끌 수 있음(`people[i].calendar.on`). 둘 다 켜져 있어도 같은 일정은 한 번만 보임 |

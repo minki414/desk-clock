@@ -1,4 +1,4 @@
-// A4 네이비 다이얼. 정본 시안 a4-navy.html. 초침은 CSS linear 60초 연속 회전(JS는 시작 위상만 맞춤).
+// A4 네이비 다이얼. 정본 시안 a4-navy.html. 초침은 1초마다 한 칸(연속 회전은 매 프레임 다시 그려 CPU를 많이 씀).
 (function () {
   var K = window.ClockKit, I = window.ClockIcons, ID = 'navy', R = null, stage0 = null;
 
@@ -89,7 +89,7 @@
 
     var today = m.today.slice(0, 4);
     K.pool(R.ev, today.length, function (par) { var r = K.el('div', 'ev', par); return { root: r, t: K.el('span', 't', r), n: K.nameCell(r) }; })
-      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.setName(it.n, e.title, e.who, e.whoKind); K.attr(it.root, 'data-st', e.state); });
+      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.setName(it.n, e.title, e.who, e.whoKind, e.whoColor); K.attr(it.root, 'data-st', e.state); });
     K.hide(R.eNone, today.length > 0); K.hide(R.eMore, !m.todayMore); K.text(R.eMore, m.L.todayMore);
 
     for (var i = 0; i < 7; i++) {
@@ -109,11 +109,7 @@
     K.text(R.tn, K.timerText(m.timer)); K.text(R.th, K.timerHint(m.timer)); K.hide(R.th, !K.timerHint(m.timer));
 
     setHand(R.h, an.h); setHand(R.m, an.m);
-    // 초침: 시작 위상만 맞추고, 시계가 0.7초 넘게 어긋나면 다시 맞춘다(절전 복귀 등).
-    var t = m.now.getTime(), pf = performance.now(), sec = (m.now.getSeconds() * 1000 + m.now.getMilliseconds()) / 1000;
-    if (R.anchor == null || Math.abs((t - R.anchor.t) - (pf - R.anchor.pf)) > 700) {
-      R.anchor = { t: t, pf: pf }; R.s.style.animationDelay = '-' + sec.toFixed(3) + 's';
-    }
+    setHand(R.s, an.s * 6);
     K.legendLine(R.legend, m);
     K.attr(R.dot, 'data-h', m.health);
   }
@@ -127,3 +123,4 @@
 // 개정 기록 | 2026-11-11 | v1.3 | 언어 전환: 고정 문구·날짜·'외 n건'을 모델(m.L, m.date*)에서 받음, 테마 이름 제거 | docs/v1.3-i18n-brief.md
 // 개정 기록 | 2026-11-12 | 사람 여러 명 | 사용자 결정: 일정 제목 뒤 who, 메모를 묶음(memoGroups)으로 그림 | docs/v1.4-people-brief.md
 // 개정 기록 | 2026-11-15 | whoKind(data-kind) 반영 및 주간 요일/제목 2줄 7칸 띠 표시 | 사용자 요청
+// 개정 기록 | 2026-12-04 | 초침 연속 회전 → 1초 단위(그램에서 CPU 21~58% 점유) | 사용자 요청

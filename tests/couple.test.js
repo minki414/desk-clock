@@ -66,7 +66,7 @@ test('시각 해석: 한국시각 문자열·날짜·오프셋', () => {
 test('본문 정규화: 구글 일정과 같은 모양, 깨진 일정은 버림, 종일 end 는 포함하지 않는 날짜', () => {
   const r = C.normalizeBody(BODY);
   assert.equal(r.events.length, 3);
-  assert.deepEqual(r.people, [{ id: 'u1', name: '민기' }, { id: 'u2', name: '지수' }]);
+  assert.deepEqual(r.people, [{ id: 'u1', name: '민기', nameZh: '', color: '' }, { id: 'u2', name: '지수', nameZh: '', color: '' }]);
   const [d, t, trip] = r.events;
   assert.equal(d.title, '데이트');
   assert.equal(d.end - d.start, 2 * 3600 * 1000);
@@ -337,9 +337,10 @@ test('연결 파일: 한 번 읽고 지우며, 토큰은 암호화 저장, 깨�
 
 // ───── 우리 메모(테토커플 1.6.0) ─────
 test('커플 앱 응답의 우리 메모를 한 줄 글 목록으로 받고, 없거나 깨진 값은 건너뜀', () => {
-  const b = C.normalizeBody({ people: [], events: [], memos: [{ text: '우유  사기\n2통', who: 1 }, { text: '' }, { nope: 1 }, null, { text: 'x'.repeat(300), who: 2 }] });
-  assert.deepEqual(b.memos.map((m) => m.length), [8, 120]);
-  assert.equal(b.memos[0], '우유 사기 2통');
+  const b = C.normalizeBody({ people: [], events: [], memos: [{ text: '우유  사기\n2통', who: 1 }, { text: '' }, { nope: 1 }, null, { text: 'x'.repeat(300), who: 2 }, { text: '누구?' }] });
+  assert.deepEqual(b.memos.map((m) => m.text.length), [8, 120, 3]);
+  assert.deepEqual(b.memos[0], { text: '우유 사기 2통', who: '1' });
+  assert.deepEqual(b.memos.map((m) => m.who), ['1', '2', ''], '쓴 사람 번호(모르면 빈 값)');
   assert.deepEqual(C.normalizeBody({ people: [], events: [] }).memos, []);
 });
 
@@ -350,4 +351,57 @@ test('구글 메모 없이 커플 앱 메모만 있어도 메모 칸이 차고(�
   assert.deepEqual(g.map((x) => [x.name, x.items]), [['우리', ['우유 사기', '택배 찾기']], ['민기', ['운동']]]);
   assert.deepEqual(M.buildMemoGroups([], 'zh', { ...couple, on: false }), []);
   assert.equal(M.buildMemoGroups([], 'zh', couple, '')[0].name, null);
+});
+
+// ───── 쓴 사람 뱃지·사람 색(테토커플 1.6.9) ─────
+test('커플 앱 사람 색·중국어 이름·함께 색을 받고, 모양이 틀린 색은 버림', () => {
+  const b = C.normalizeBody({ events: [], coupleColor: '#ff6b5e', people: [{ id: 1, name: '하늘', nameZh: '小明', color: '#22a86b' }, { id: 2, name: '지수', color: 'red' }] });
+  assert.deepEqual(b.people, [{ id: '1', name: '하늘', nameZh: '小明', color: '#22a86b' }, { id: '2', name: '지수', nameZh: '', color: '' }]);
+  assert.equal(b.coupleColor, '#ff6b5e');
+  assert.equal(C.normalizeBody({ events: [], coupleColor: 'javascript:1' }).coupleColor, '');
+});
+
+test('일정 출처에 색: 함께는 함께 색, 사람 일정은 그 사람 색(중국어 화면은 중국어 이름), 오늘·주간까지 이어짐', () => {
+  const now = new Date(2026, 11, 4, 9, 0);
+  const at = (h) => new Date(2026, 11, 4, h).getTime();
+  const couple = {
+    on: true, coupleColor: '#ff6b5e', people: [{ id: '1', name: '하늘', nameZh: '小明', color: '#22a86b' }, { id: '2', name: '지수', nameZh: '', color: '#ee5f9b' }],
+    events: [
+      { title: '데이트', start: at(18), end: at(20), allDay: false, coupleWho: 'couple' },
+      { title: '운동', start: at(10), end: at(11), allDay: false, coupleWho: '1' },
+      { title: '수업', start: at(13), end: at(14), allDay: false, coupleWho: '2' },
+    ],
+  };
+  const ev = M.mergeEvents([], 'ko', '', couple);
+  const by = (t) => ev.find((e) => e.title === t);
+  assert.deepEqual([by('데이트').who, by('데이트').whoColor], ['우리', '#ff6b5e']);
+  assert.deepEqual([by('운동').who, by('운동').whoColor], ['하늘', '#22a86b']);
+  assert.deepEqual([by('수업').who, by('수업').whoColor], ['지수', '#ee5f9b']);
+  assert.equal(M.mergeEvents([], 'zh', '', couple).find((e) => e.title === '운동').who, '小明');
+  const today = M.buildToday(ev, now, 4, 'ko').today;
+  assert.deepEqual(today.map((r) => r.whoColor), ['#22a86b', '#ee5f9b', '#ff6b5e']);
+  const tomorrow = { ...couple, events: [{ title: '내일', start: new Date(2026, 11, 5, 10).getTime(), end: new Date(2026, 11, 5, 11).getTime(), allDay: false, coupleWho: '2' }] };
+  assert.equal(M.buildWeek(M.mergeEvents([], 'ko', '', tomorrow), now, 'ko')[0].firstWhoColor, '#ee5f9b');
+});
+
+test('우리 메모 한 줄에 쓴 사람 이름·색(뱃지), 모르는 사람이면 뱃지 없음, 옛 캐시의 글자 메모는 그대로', () => {
+  const couple = { on: true, events: [], people: [{ id: '1', name: '하늘', nameZh: '小明', color: '#22a86b' }], memos: [{ text: '우유 사기', who: '1' }, { text: '택배', who: '9' }, '옛 메모'] };
+  const g = M.buildMemoGroups([], 'ko', couple);
+  assert.deepEqual(g[0].items, [{ text: '우유 사기', who: '하늘', color: '#22a86b' }, { text: '택배', who: '', color: null }, '옛 메모']);
+  assert.equal(M.buildMemoGroups([], 'zh', couple)[0].items[0].who, '小明');
+});
+
+test('갱신: 옛 판(사람 색·메모 쓴 사람 없음)으로 저장된 캐시는 ETag 를 버려 처음부터 다시 받고, 새로 저장할 때 판을 적음', async () => {
+  const seen = [];
+  const fc = { fetchEvents: async (a) => { seen.push(a); return { notModified: false, etag: '"n"', events: [ev('새')], people: [{ id: '1', name: '하늘', nameZh: '', color: '#22a86b' }], memos: [{ text: '우유', who: '1' }], coupleColor: '#ff6b5e' }; } };
+  const old = coupleSync({ on: true, url: 'https://h/bd', connected: true }, fc, { couple: { events: [ev('옛')], people: [], memos: ['옛 메모'], etag: '"old"', url: 'https://h/bd', at: 5 } });
+  assert.equal(old.data.couple.events[0].title, '옛', '받기 전에는 마지막 정보를 그대로 보임');
+  old.sync.refresh(['couple']); await wait(20);
+  assert.equal(seen.at(-1).etag, null, '옛 판 캐시의 ETag 로 304 를 받지 않음');
+  assert.deepEqual([old.data.couple.coupleColor, old.data.couple.memos[0].who, old.saved.couple.v], ['#ff6b5e', '1', 2]);
+  old.sync.stop();
+  const cur = coupleSync({ on: true, url: 'https://h/bd', connected: true }, fc, { couple: { v: 2, events: [], people: [], memos: [], etag: '"n"', url: 'https://h/bd', at: 5 } });
+  cur.sync.refresh(['couple']); await wait(20);
+  assert.equal(seen.at(-1).etag, '"n"', '새 판 캐시는 ETag 그대로');
+  cur.sync.stop();
 });

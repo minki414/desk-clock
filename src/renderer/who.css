@@ -1,0 +1,7 @@
+/* 커플 앱 색(테토커플 1.6.9): 일정 출처(.w)를 그 사람·함께 색 알약으로, 우리 메모 글 뒤에 쓴 사람 뱃지(.mw). 사용자 요청: 함께·두 사람을 색으로 구분 */
+.w[data-c] { padding: 1px 7px !important; border-radius: 999px !important; background: color-mix(in srgb, var(--who) 18%, transparent) !important; color: var(--who) !important; font-weight: 600 !important; }
+[data-st=past] .w[data-c] { opacity: .5; }
+.li.has-w { display: flex; align-items: baseline; gap: .45em; }
+.li.has-w > .lt, .li.has-w > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw { flex: none; font-size: .66em; font-weight: 600; line-height: 1.55; padding: 0 .6em; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--who, currentColor) 18%, transparent); color: var(--who, inherit); }
+/* // 개정 기록 | 2026-12-04 | 커플 앱 사람·함께 색, 메모 쓴 사람 뱃지 | 사용자 요청 */

@@ -58,8 +58,6 @@
 .theme-navy .dial::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent, var(--nv-hi) 12%, transparent 25%, transparent 50%, var(--nv-hi) 62%, transparent 75%, transparent); pointer-events: none; }
 .theme-navy .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
 .theme-navy .hand { transform-origin: 50% 50%; will-change: transform; }
-.theme-navy .hand.s { animation: nv-spin 60s linear infinite; }
-@keyframes nv-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .theme-navy .hand.s line { stroke: var(--nv-sec); stroke-width: 2; }
 .theme-navy .g-steel1 { stop-color: var(--nv-i1); } .theme-navy .g-steel2 { stop-color: var(--nv-i2); } .theme-navy .g-steel3 { stop-color: var(--nv-i3); } .theme-navy .g-steel4 { stop-color: var(--nv-i4); }
 .theme-navy .g-fl1 { stop-color: var(--nv-fl1); } .theme-navy .g-fl2 { stop-color: var(--nv-fl2); }
@@ -152,3 +150,4 @@
 .theme-navy .memo[data-c="1"] .mg + .mg { margin-top: 3px; padding-top: 5px; }
 /* 개정 기록 | 2026-11-12 | 사람 여러 명 | 사용자 결정: 일정 제목 뒤 who(.w)와 메모 묶음(.mg/.gh/.gn/.gp/.gl/.gm) 모양 | docs/v1.4-people-brief.md */
 /* 개정 기록 | 2026-11-15 | whoKind(data-kind) 알약 스타일 및 주간 2줄 7칸 띠 스타일 적용 | 사용자 요청 */
+/* 개정 기록 | 2026-12-04 | 초침 연속 회전 제거(1초 단위), CPU 점유 해소 | 사용자 요청 */

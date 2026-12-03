@@ -20,7 +20,7 @@
     render(m) {
       const w = m.weather ? `${m.weather.place} ${m.weather.tempC}° ${m.weather.label}` : m.L.noWeather;
       const t = m.timer.phase === 'hidden' ? '' : `\n${m.L.timer} ${m.timer.input || Math.ceil(m.timer.remainingMs / 1000) + ' s'}`;
-      stage.textContent = `${m.now.toLocaleTimeString(I.htmlLang(m.lang))}\n${w}${t}\n${m.today.map((e) => `${e.time} ${e.title}`).join('\n') || m.L.noEvents}\n${m.memoGroups.map((g) => g.items.join(' · ')).join(' / ') || m.L.noMemos}`;
+      stage.textContent = `${m.now.toLocaleTimeString(I.htmlLang(m.lang))}\n${w}${t}\n${m.today.map((e) => `${e.time} ${e.title}`).join('\n') || m.L.noEvents}\n${m.memoGroups.map((g) => g.items.map((i) => (typeof i === 'string' ? i : i.text + (i.who ? ` (${i.who})` : ''))).join(' · ')).join(' / ') || m.L.noMemos}`;
     },
     unmount() {},
   };
@@ -71,7 +71,7 @@
     return M.buildModel({
       lang: S.lang, now, mode, weather: D.weather, slots: S.slots,
       sharedLabel: S.sharedLabel || '',
-      couple: S.couple && S.couple.on ? { on: true, events: (D.couple || {}).events || [], people: (D.couple || {}).people || [], memos: (D.couple || {}).memos || [], sync: (D.couple || {}).sync } : null,
+      couple: S.couple && S.couple.on ? { on: true, events: (D.couple || {}).events || [], people: (D.couple || {}).people || [], memos: (D.couple || {}).memos || [], coupleColor: (D.couple || {}).coupleColor || '', sync: (D.couple || {}).sync } : null,
       people: S.people.map((p) => {
         const d = (D.people || {})[p.id] || {};
         return {

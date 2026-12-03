@@ -46,7 +46,9 @@
   function mergeEvents(people, lang = 'ko', sharedLabel = '', couple = null) {
     const on = (people || []).filter((p) => p && p.calendarOn);
     const coupleOn = !!(couple && couple.on);
-    const coupleNames = new Map(((coupleOn && couple.people) || []).map((p) => [String(p.id), p.name]));
+    // 커플 앱 사람: 화면 말의 이름과 색(테토커플 1.6.9). '함께' 색은 couple.coupleColor
+    const coupleNames = new Map(((coupleOn && couple.people) || []).map((p) => [String(p.id), (lang === 'zh' && p.nameZh) || p.name]));
+    const coupleColors = new Map(((coupleOn && couple.people) || []).map((p) => [String(p.id), p.color || null]));
 
     // Path 1: 2명 이상이 선택한 캘린더 id
     const calSelectedCount = new Map();
@@ -118,14 +120,15 @@
 
       let who = null;
       let whoKind = null;
+      let whoColor = null;
 
       if (!showOrigin || isHoliday) {
         who = null;
         whoKind = null;
       } else if (ce) {
         const w = ce.e.coupleWho;
-        if (w === 'couple') { who = sharedText; whoKind = 'shared'; }
-        else if (coupleNames.get(String(w))) { who = coupleNames.get(String(w)); whoKind = 'person'; }
+        if (w === 'couple') { who = sharedText; whoKind = 'shared'; whoColor = couple.coupleColor || null; }
+        else if (coupleNames.get(String(w))) { who = coupleNames.get(String(w)); whoKind = 'person'; whoColor = coupleColors.get(String(w)) || null; }
       } else if (hasSharedCal || multiAccount) {
         who = sharedText;
         whoKind = 'shared';
@@ -138,6 +141,7 @@
         ...rep,
         who,
         whoKind,
+        whoColor,
       };
     });
   }
@@ -159,6 +163,7 @@
         location: e.location || '',
         who: e.who || null,
         whoKind: e.whoKind || null,
+        whoColor: e.whoColor || null,
         state
       };
     });
@@ -190,6 +195,7 @@
       if (firstEvent && firstEvent.who) {
         cell.firstWho = firstEvent.who;
         cell.firstWhoKind = firstEvent.whoKind || null;
+        cell.firstWhoColor = firstEvent.whoColor || null;
       }
       cells.push(cell);
     }
@@ -201,9 +207,12 @@
   // 개발 판단: 메모가 하나도 없는 사람은 묶음을 만들지 않는다(빈 이름표가 자리만 차지하므로). 이름을 보일지는 켠 사람 수 기준이라 그대로다.
   // p: [{ name, tasksOn, memos }]
   // 커플 앱(선택)의 우리 메모(테토커플 1.6.0)는 맨 앞 묶음('우리' 또는 공유 문구). 구글 메모를 켠 사람이 없으면 이름표 없이 메모만 — 구글 연동 없이도 메모 칸이 찬다
+  // 우리 메모 한 줄 = { text, who(쓴 사람 이름), color(그 사람 색) } — 테마가 글 뒤에 쓴 사람 뱃지를 붙인다(테토커플 1.6.9). 옛 캐시의 글자만 있는 메모는 그대로
   function buildMemoGroups(people, lang = 'ko', couple = null, sharedLabel = '') {
+    const who = new Map(((couple && couple.people) || []).map((p) => [String(p.id), { name: (lang === 'zh' && p.nameZh) || p.name, color: p.color || null }]));
+    const memoItem = (m) => (typeof m === 'string' ? m : { text: m.text, who: (who.get(String(m.who)) || {}).name || '', color: (who.get(String(m.who)) || {}).color || null });
     const us = couple && couple.on && (couple.memos || []).length
-      ? { name: (sharedLabel && String(sharedLabel).trim()) ? String(sharedLabel).trim().slice(0, 6) : I18N.t(lang, 'person.us'), tasksOn: true, memos: couple.memos }
+      ? { name: (sharedLabel && String(sharedLabel).trim()) ? String(sharedLabel).trim().slice(0, 6) : I18N.t(lang, 'person.us'), tasksOn: true, memos: couple.memos.map(memoItem) }
       : null;
     const on = [...(us ? [us] : []), ...people.filter((p) => p.tasksOn)];
     const names = on.length >= 2;

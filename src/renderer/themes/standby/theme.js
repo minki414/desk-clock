@@ -60,7 +60,7 @@
 
     var today = m.today.slice(0, 4);
     K.pool(R.ev, today.length, function (par) { var r = K.el('div', 'ev', par); K.el('i', '', r); return { root: r, t: K.el('span', 'tt', r), n: K.nameCell(r) }; })
-      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.cls(it.t, 'ad', !/^\d/.test(e.time)); K.setName(it.n, e.title, e.who, e.whoKind); K.attr(it.root, 'data-st', e.state); });
+      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.cls(it.t, 'ad', !/^\d/.test(e.time)); K.setName(it.n, e.title, e.who, e.whoKind, e.whoColor); K.attr(it.root, 'data-st', e.state); });
     K.hide(R.eNone, today.length > 0); K.hide(R.eMore, !m.todayMore); K.text(R.eMore, m.L.todayMore);
 
     for (var i = 0; i < 7; i++) {
@@ -68,7 +68,7 @@
       K.text(c.b, x.dow);
       K.text(c.t, x.first || '—');
       K.text(c.w, x.first && x.firstWho ? x.firstWho : '');
-      K.hide(c.w, !x.first || !x.firstWho);
+      K.hide(c.w, !x.first || !x.firstWho); K.whoColor(c.w, x.first && x.firstWho ? x.firstWhoColor : null);
       var more = x.first && x.count > 1 ? '+' + (x.count - 1) : '';
       K.text(c.m, more);
       K.hide(c.m, !more);

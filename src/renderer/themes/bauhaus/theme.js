@@ -99,7 +99,7 @@
     // 일정
     var today = m.today.slice(0, 4);
     K.pool(R.ev, today.length, function (par) { var r = K.el('div', 'ev', par); return { root: r, t: K.el('span', 't', r), n: K.nameCell(r) }; })
-      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.setName(it.n, e.title, e.who, e.whoKind); K.attr(it.root, 'data-st', e.state); });
+      .forEach(function (it, i) { var e = today[i]; if (!e) return; K.text(it.t, e.time); K.setName(it.n, e.title, e.who, e.whoKind, e.whoColor); K.attr(it.root, 'data-st', e.state); });
     K.hide(R.eNone, today.length > 0); K.hide(R.eMore, !m.todayMore); K.text(R.eMore, m.L.todayMore);
 
     // 이번 주(내일부터, 일정 있는 날만)
@@ -107,7 +107,7 @@
     K.pool(R.wk, wk.length, function (par) { var r = K.el('div', 'wk', par); return { root: r, d: K.el('b', '', r), n: K.el('span', 'n', r), w: K.el('span', 'w', r), c: K.el('em', '', r) }; })
       .forEach(function (it, i) {
         var x = wk[i]; if (!x) return;
-        K.text(it.d, x.dow); K.text(it.n, x.first); K.text(it.w, x.firstWho || ''); K.hide(it.w, !x.firstWho); K.attr(it.root, 'data-sun', x.isSunday || x.isHoliday);
+        K.text(it.d, x.dow); K.text(it.n, x.first); K.text(it.w, x.firstWho || ''); K.hide(it.w, !x.firstWho); K.whoColor(it.w, x.firstWho ? x.firstWhoColor : null); K.attr(it.root, 'data-sun', x.isSunday || x.isHoliday);
         K.text(it.c, x.count > 1 ? '+' + (x.count - 1) : ''); K.hide(it.c, x.count < 2);
       });
     K.hide(R.kNone, wk.length > 0);

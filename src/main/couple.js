@@ -9,6 +9,7 @@ const DAY = 24 * 3600 * 1000;
 const TIMEOUT_MS = 10000;
 const MAX_EVENTS = 400;
 const MAX_MEMOS = 30;
+const HEX = /^#[0-9a-fA-F]{6}$/;
 const fail = (code, msg) => Object.assign(new Error(msg || code), { code });
 
 // 설정의 주소를 정리: 쿼리·해시를 떼고 끝의 /를 없앰. https(또는 localhost 의 http)가 아니면 null
@@ -52,15 +53,21 @@ function normalizeEvent(e) {
 }
 function normalizeBody(j) {
   if (!j || typeof j !== 'object' || !Array.isArray(j.events)) throw fail('failed', 'bad body');
+  // 사람: 이름(한국어)·중국어 이름·색(테토커플 1.6.9). 색이 없거나 모양이 틀리면 빈 값(테마 기본색)
   const people = (Array.isArray(j.people) ? j.people : [])
     .filter((p) => p && typeof p.id !== 'undefined' && typeof p.name === 'string')
-    .slice(0, 4).map((p) => ({ id: String(p.id), name: p.name.trim().slice(0, 20) }));
+    .slice(0, 4).map((p) => ({
+      id: String(p.id), name: p.name.trim().slice(0, 20),
+      nameZh: typeof p.nameZh === 'string' ? p.nameZh.trim().slice(0, 20) : '',
+      color: typeof p.color === 'string' && HEX.test(p.color) ? p.color : '',
+    }));
+  const coupleColor = typeof j.coupleColor === 'string' && HEX.test(j.coupleColor) ? j.coupleColor : '';
   const events = j.events.slice(0, MAX_EVENTS).map(normalizeEvent).filter(Boolean);
-  // 우리 메모(테토커플 1.6.0): [{ text, who }] → 메모 칸에 쓸 글 목록(한 줄로, 새것이 위). 없으면 빈 목록
+  // 우리 메모(테토커플 1.6.0): [{ text, who }] → [{ text(한 줄로), who(쓴 사람 번호, 모르면 '') }], 새것이 위. 없으면 빈 목록
   const memos = (Array.isArray(j.memos) ? j.memos : []).slice(0, MAX_MEMOS)
-    .map((m) => (m && typeof m.text === 'string' ? m.text.replace(/\s+/g, ' ').trim().slice(0, 120) : ''))
-    .filter(Boolean);
-  return { events, people, memos };
+    .map((m) => (m && typeof m.text === 'string' ? { text: m.text.replace(/\s+/g, ' ').trim().slice(0, 120), who: typeof m.who === 'number' || (typeof m.who === 'string' && m.who) ? String(m.who) : '' } : null))
+    .filter((m) => m && m.text);
+  return { events, people, memos, coupleColor };
 }
 
 // safe: { available(): Promise<bool>, encrypt(str): Promise<Buffer>, decrypt(buf): Promise<str> }

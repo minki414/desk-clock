@@ -102,11 +102,17 @@
       var K = window.ClockKit, n = K.el('span', 'n', parent);
       return { root: n, t: K.el('span', 'nt', n), w: K.el('span', 'w', n) };
     },
-    setName: function (cell, title, who, whoKind) {
+    // whoColor(선택, '#rrggbb'): 커플 앱이 보낸 사람·함께 색. 있으면 who 를 그 색 알약으로(data-c + --who). 사용자 요청: 함께·두 사람 일정을 색으로 구분
+    setName: function (cell, title, who, whoKind, whoColor) {
       var K = window.ClockKit;
       K.text(cell.t, title); K.text(cell.w, who || ''); K.hide(cell.w, !who);
       if (whoKind) cell.w.setAttribute('data-kind', whoKind);
       else cell.w.removeAttribute('data-kind');
+      K.whoColor(cell.w, who ? whoColor : null);
+    },
+    whoColor: function (el, color) {
+      if (color && /^#[0-9a-fA-F]{6}$/.test(color)) { el.setAttribute('data-c', ''); el.style.setProperty('--who', color); }
+      else { el.removeAttribute('data-c'); el.style.removeProperty('--who'); }
     },
     // 메모 묶음 [{ name|null, items, more, moreText }] 그리기: 묶음(.mg) = 이름표 줄(.gh: 이름 .gn + 2명 이상일 때의 '외 n건' .gp) + 목록(.gl) + 이름 없는 묶음의 '외 n건'(.gm).
     // host 의 data-g(묶음 수)·data-c(3개 이상이면 1)로 CSS 가 쌓는 방식(2명)과 왼쪽 이름표 칸 방식(3명 이상)을 고른다.
@@ -121,10 +127,18 @@
         var d = groups[i]; if (!d) return;
         K.text(g.n, d.name || ''); K.hide(g.h, !d.name);
         K.text(g.p, d.moreText); K.hide(g.p, !(d.name && d.more));
+        // 한 줄 = 글자 또는 { text, who, color }(우리 메모: 글 뒤에 쓴 사람 뱃지 .mw). 뱃지가 있으면 줄을 flex 로 두고 글만 말줄임
         K.pool(g.l, d.items.length, function (par) {
           var li = K.el('div', opt.cls || 'li', par);
-          return { root: li, s: opt.span ? K.el('span', '', li) : li };
-        }).forEach(function (it, j) { if (d.items[j] != null) K.text(it.s, d.items[j]); });
+          return { root: li, s: K.el('span', opt.span ? '' : 'lt', li), w: null };
+        }).forEach(function (it, j) {
+          var v = d.items[j]; if (v == null) return;
+          var obj = typeof v === 'object', who = obj ? (v.who || '') : '';
+          K.text(it.s, obj ? v.text : v);
+          if (who && !it.w) it.w = K.el('span', 'mw', it.root);
+          if (it.w) { K.text(it.w, who); K.hide(it.w, !who); K.whoColor(it.w, who ? v.color : null); }
+          K.cls(it.root, 'has-w', !!who);
+        });
         K.text(g.m, d.moreText); K.hide(g.m, !(d.more && !d.name));
       });
     },

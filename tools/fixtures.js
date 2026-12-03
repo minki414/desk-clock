@@ -134,6 +134,13 @@
       o.people = [person('p1', T.people[0], mine, T.memosP[0].slice(), {}), person('p2', T.people[1], hers, T.memosP[1].slice(), {})];
     },
     // 3인·4인 극단 예시: 개인 일정이 섞여 오늘 칸이 가득 차고, 묶음마다 메모 3개를 넘겨 '외 n건'이 모두 나온다(묶음당 2개로 줄어듦)
+    // 테토커플 연결만(구글 끔): 함께·사람 일정을 앱의 색으로, 우리 메모 글 뒤에 쓴 사람 뱃지(테토커플 1.6.9)
+    coupleApp: function (o, T) {
+      var evs = o.events.map(function (e, i) { return Object.assign({}, e, { coupleWho: i % 3 === 2 ? 'couple' : i % 3 === 0 ? '1' : '2', calId: 'couple' }); });
+      o.people = [Object.assign(person('p1', T.people[0], [], [], {}), { calendarOn: false, tasksOn: false })];
+      o.couple = { on: true, events: evs, coupleColor: '#ff6b5e', people: [{ id: '1', name: T.people[0], nameZh: '', color: '#22a86b' }, { id: '2', name: T.people[1], nameZh: '', color: '#ee5f9b' }],
+        memos: [{ text: T.memos[0], who: '1' }, { text: T.memosLong[1], who: '2' }, { text: T.memos[2], who: '2' }], sync: { state: 'ok', at: o.now.getTime() } };
+    },
     trio: function (o, T) { builders.couple(o, T); addMore(o, T, 3); },
     quad: function (o, T) { builders.couple(o, T); addMore(o, T, 4); },
   };

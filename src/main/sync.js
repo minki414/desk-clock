@@ -56,18 +56,21 @@ function createSync({ store, data, push, google, couple = null, onSettings = () 
     d.sync = { calendar: { state: p.google && p.google.expired ? 'expired' : c.eventsAt ? 'ok' : 'pending', at: c.eventsAt }, tasks: { state: p.google && p.google.expired ? 'expired' : c.tasksAt ? 'ok' : 'pending', at: c.tasksAt } };
   });
   // 커플 앱(선택): data.couple = { events, people, etag, url, sync:{state,at} }. 실패하면 마지막 값을 유지하고 지수 백오프(구글 일정과 같은 규칙)
+  // 캐시 모양 판(1.9.3: 사람 색·메모 쓴 사람). 옛 판으로 저장된 것이면 ETag 를 버려 처음부터 다시 받는다(304 로 옛 모양이 굳지 않게)
+  const COUPLE_V = 2;
   const cc = cache.couple || {};
-  data.couple = { events: cc.events || [], people: cc.people || [], memos: cc.memos || [], etag: cc.etag || null, url: cc.url || '', sync: { state: cc.at ? 'ok' : 'pending', at: cc.at } };
-  const persistCouple = () => { const c = data.couple; store.saveCache({ couple: { events: c.events, people: c.people, memos: c.memos, etag: c.etag, url: c.url, at: c.sync.at } }); };
+  const ccOk = cc.v === COUPLE_V;
+  data.couple = { events: cc.events || [], people: cc.people || [], memos: cc.memos || [], coupleColor: cc.coupleColor || '', etag: ccOk ? cc.etag || null : null, url: cc.url || '', sync: { state: cc.at ? 'ok' : 'pending', at: cc.at } };
+  const persistCouple = () => { const c = data.couple; store.saveCache({ couple: { v: COUPLE_V, events: c.events, people: c.people, memos: c.memos, coupleColor: c.coupleColor, etag: c.etag, url: c.url, at: c.sync.at } }); };
   const coupleKnown = (e) => known(e) || (!!e && e.code === 'badUrl');
   async function coupleRun() {
     const st = store.settings().couple;
     if (!couple || !st || !st.on) return;   // 꺼져 있으면 아무것도 하지 않음
     const c = data.couple;
-    if (c.url && c.url !== st.url) { c.events = []; c.people = []; c.memos = []; c.etag = null; }   // 주소를 바꿨으면 옛 주소의 일정은 버림
+    if (c.url && c.url !== st.url) { c.events = []; c.people = []; c.memos = []; c.coupleColor = ''; c.etag = null; }   // 주소를 바꿨으면 옛 주소의 일정은 버림
     try {
       const r = await couple.fetchEvents({ url: st.url, etag: c.url === st.url ? c.etag : null });
-      if (!r.notModified) { c.events = r.events; c.people = r.people; c.memos = r.memos || []; c.etag = r.etag; }
+      if (!r.notModified) { c.events = r.events; c.people = r.people; c.memos = r.memos || []; c.coupleColor = r.coupleColor || ''; c.etag = r.etag; }
       c.url = st.url;
       c.sync = { state: 'ok', at: Date.now() };
       persistCouple(); push();
@@ -136,7 +139,7 @@ function createSync({ store, data, push, google, couple = null, onSettings = () 
     // 연결 해제(remove=false: 자료를 비우고 '연결 필요' 상태로)·사람 삭제(remove=true: 항목 자체를 지움)
     // 커플 앱 연결 해제: 받아 둔 일정도 비움
     clearCouple() {
-      data.couple = { events: [], people: [], memos: [], etag: null, url: '', sync: { state: 'pending', at: undefined } };
+      data.couple = { events: [], people: [], memos: [], coupleColor: '', etag: null, url: '', sync: { state: 'pending', at: undefined } };
       store.saveCache({ couple: null }); push();
     },
     clearPerson(id, remove = false) {

@@ -66,7 +66,7 @@
     K.pool(R.ev, today.length, function (par) { var r = K.el('div', 'ev vfd', par); return { root: r, t: K.el('span', 't', r), n: K.nameCell(r) }; })
       .forEach(function (it, i) {
         var e = today[i]; if (!e) return;
-        K.text(it.t, e.time); K.cls(it.t, 'ad', !/^\d/.test(e.time)); K.setName(it.n, e.title, e.who, e.whoKind); K.attr(it.root, 'data-st', e.state);
+        K.text(it.t, e.time); K.cls(it.t, 'ad', !/^\d/.test(e.time)); K.setName(it.n, e.title, e.who, e.whoKind, e.whoColor); K.attr(it.root, 'data-st', e.state);
       });
     K.hide(R.eNone, today.length > 0); K.hide(R.eMore, !m.todayMore); K.text(R.eMore, m.L.todayMore);
 
