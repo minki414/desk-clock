@@ -72,6 +72,13 @@
     'ui.gDisconnect': '연결 해제', 'ui.gWaiting': '브라우저에서 승인해 주십시오', 'ui.gLists': '목록 불러오기', 'ui.gListFail': '목록 갱신 실패', 'ui.gCalendars': '표시할 캘린더',
     'ui.gTaskList': '메모 목록', 'ui.gDefaultList': '기본 목록',
     'ui.gClientOk': '클라이언트 파일 선택됨',
+    'ui.couple': '커플 앱', 'ui.coupleNote': '테토커플의 공개·커플 일정을 시계에 보여 줍니다. 비공개 일정은 서버가 보내지 않습니다.', 'ui.coupleOn': '커플 앱 일정 표시',
+    'ui.coupleUrl': '주소(https://…/bd)', 'ui.coupleToken': '시계 토큰 붙여넣기', 'ui.coupleConnect': '연결',
+    'ui.coupleDisconnect': '연결 해제', 'ui.coupleWaiting': '확인 중…', 'ui.coupleNone': '연결 전',
+    'ui.coupleConnected': '연결됨', 'ui.coupleNeed': '연결 필요', 'ui.coupleFailed': '갱신 실패',
+    'ui.couplePending': '받아오는 중', 'ui.coupleNoUrl': '주소를 https로 입력해 주십시오', 'ui.coupleNoToken': '토큰을 붙여넣어 주십시오',
+    'ui.coupleBadToken': '토큰이 맞지 않습니다', 'ui.coupleNoReach': '서버에 연결하지 못했습니다', 'ui.coupleTokenStore': '토큰을 보관할 수 없습니다',
+    'status.kind.couple': '커플 앱', 'status.coupleAuth': '커플 앱 연결 필요',
     'ui.people': '사람', 'ui.peopleNote': '둘 이상이 캘린더를 켜면 같은 일정은 "우리"로 합쳐 보입니다.', 'ui.personName': '이름', 'ui.personNameAria': '사람 {n} 이름',
     'ui.sharedLabel': '공유 일정 표시 문구', 'ui.calShared': '공유',
     'ui.calOn': '캘린더 표시', 'ui.memoOn': '메모 표시', 'ui.personAdd': '사람 추가', 'ui.personMax': '최대 4명까지 추가할 수 있습니다',
@@ -141,6 +148,13 @@
     'ui.gDisconnect': '断开连接', 'ui.gWaiting': '请在浏览器中授权', 'ui.gLists': '加载列表', 'ui.gListFail': '列表更新失败', 'ui.gCalendars': '要显示的日历',
     'ui.gTaskList': '备忘列表', 'ui.gDefaultList': '默认列表',
     'ui.gClientOk': '已选择客户端文件',
+    'ui.couple': '情侣应用', 'ui.coupleNote': '在时钟上显示 테토커플 的公开和共同日程。私密日程不会由服务器发送。', 'ui.coupleOn': '显示情侣应用日程',
+    'ui.coupleUrl': '地址（https://…/bd）', 'ui.coupleToken': '粘贴时钟令牌', 'ui.coupleConnect': '连接',
+    'ui.coupleDisconnect': '断开连接', 'ui.coupleWaiting': '确认中…', 'ui.coupleNone': '未连接',
+    'ui.coupleConnected': '已连接', 'ui.coupleNeed': '需要连接', 'ui.coupleFailed': '更新失败',
+    'ui.couplePending': '正在获取', 'ui.coupleNoUrl': '请输入 https 地址', 'ui.coupleNoToken': '请粘贴令牌',
+    'ui.coupleBadToken': '令牌不正确', 'ui.coupleNoReach': '无法连接服务器', 'ui.coupleTokenStore': '无法保存令牌',
+    'status.kind.couple': '情侣应用', 'status.coupleAuth': '需要连接情侣应用',
     'ui.people': '人员', 'ui.peopleNote': '两人以上开启日历后，相同日程会合并显示为“我们”。', 'ui.personName': '名称', 'ui.personNameAria': '人员 {n} 名称',
     'ui.sharedLabel': '共享日程显示名称', 'ui.calShared': '共享',
     'ui.calOn': '显示日历', 'ui.memoOn': '显示备忘', 'ui.personAdd': '添加人员', 'ui.personMax': '最多可添加 4 人',
@@ -210,6 +224,13 @@
     'ui.gDisconnect': 'Disconnect', 'ui.gWaiting': 'Approve access in your browser', 'ui.gLists': 'Load lists', 'ui.gListFail': 'Couldn’t load lists', 'ui.gCalendars': 'Calendars to show',
     'ui.gTaskList': 'Memo list', 'ui.gDefaultList': 'Default list',
     'ui.gClientOk': 'Client file selected',
+    'ui.couple': 'Couple app', 'ui.coupleNote': 'Shows the public and shared events from 테토커플 on the clock. Private events are never sent by the server.', 'ui.coupleOn': 'Show couple app events',
+    'ui.coupleUrl': 'Address (https://…/bd)', 'ui.coupleToken': 'Paste the clock token', 'ui.coupleConnect': 'Connect',
+    'ui.coupleDisconnect': 'Disconnect', 'ui.coupleWaiting': 'Checking…', 'ui.coupleNone': 'Not connected',
+    'ui.coupleConnected': 'Connected', 'ui.coupleNeed': 'Connection needed', 'ui.coupleFailed': 'Update failed',
+    'ui.couplePending': 'Fetching', 'ui.coupleNoUrl': 'Enter an https address', 'ui.coupleNoToken': 'Paste a token',
+    'ui.coupleBadToken': 'The token was not accepted', 'ui.coupleNoReach': 'Could not reach the server', 'ui.coupleTokenStore': 'Cannot store the token',
+    'status.kind.couple': 'Couple app', 'status.coupleAuth': 'Couple app: connection needed',
     'ui.people': 'People', 'ui.peopleNote': 'When two or more people turn calendars on, the same event is merged and shown as “Us”.', 'ui.personName': 'Name', 'ui.personNameAria': 'Person {n} name',
     'ui.sharedLabel': 'Shared event label', 'ui.calShared': 'Shared',
     'ui.calOn': 'Show calendar', 'ui.memoOn': 'Show memos', 'ui.personAdd': 'Add person', 'ui.personMax': 'Up to 4 people',
@@ -303,7 +324,8 @@
   // 동기화 상태(sync.js) → 테마 status 한 줄. 정상·대기 중이면 null
   function statusText(lang, kind, st) {
     if (!st) return null;
-    if (st.state === 'tokenUnavailable') return kind === 'calendar' ? t(lang, 'status.token') : null;
+    if (kind === 'couple' && (st.state === 'needAuth' || st.state === 'expired' || st.state === 'badUrl')) return t(lang, 'status.coupleAuth');
+    if (st.state === 'tokenUnavailable') return kind === 'calendar' || kind === 'couple' ? t(lang, 'status.token') : null;
     if (st.state === 'expired') return kind === 'calendar' ? t(lang, 'status.expired') : null;
     if (st.state === 'needAuth') return kind === 'calendar' ? t(lang, 'status.needCalendar') : null;
     if (st.state === 'failed') {
@@ -328,3 +350,4 @@
 
 // 개정 기록 | 2026-11-16 | 사용자 단축키 목록 UI 3언어 | 사용자 요청
 // 개정 기록 | 2026-11-17 | 업데이트 3언어 문구 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: 연결 탭 '커플 앱' 문구와 상태 문장 3언어

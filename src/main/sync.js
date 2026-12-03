@@ -31,7 +31,7 @@ function createScheduler(jobs) {
 // 사용자 의도 [docs/v1.4-people-brief.md §4]: 일정·메모는 사람마다 (선택 캘린더 수 + 메모 1)건을 1분 주기로 받고, 한 사람이 실패하면 그 사람 것만 마지막 값을 유지한다.
 // 개발 판단: data.people[id] = { events, tasks, sync:{calendar,tasks} }. 스케줄러의 지수 백오프는 '켠 사람 전원이 실패'했을 때만 걸어
 // 한 사람의 실패(연결 풀림 등)가 다른 사람의 1분 갱신을 늦추지 않게 한다.
-function createSync({ store, data, push, google, onSettings = () => {}, onExpired = () => {} }) {
+function createSync({ store, data, push, google, couple = null, onSettings = () => {}, onExpired = () => {} }) {
   const cache = store.cache();
   const known = (e) => !!e && (e.code === 'needAuth' || e.code === 'expired' || e.code === 'tokenUnavailable');
   const blank = () => ({ events: [], tasks: [], sync: { calendar: { state: 'pending' }, tasks: { state: 'pending' } } });
@@ -55,6 +55,30 @@ function createSync({ store, data, push, google, onSettings = () => {}, onExpire
     d.events = c.events || []; d.tasks = c.tasks || [];
     d.sync = { calendar: { state: p.google && p.google.expired ? 'expired' : c.eventsAt ? 'ok' : 'pending', at: c.eventsAt }, tasks: { state: p.google && p.google.expired ? 'expired' : c.tasksAt ? 'ok' : 'pending', at: c.tasksAt } };
   });
+  // 커플 앱(선택): data.couple = { events, people, etag, url, sync:{state,at} }. 실패하면 마지막 값을 유지하고 지수 백오프(구글 일정과 같은 규칙)
+  const cc = cache.couple || {};
+  data.couple = { events: cc.events || [], people: cc.people || [], memos: cc.memos || [], etag: cc.etag || null, url: cc.url || '', sync: { state: cc.at ? 'ok' : 'pending', at: cc.at } };
+  const persistCouple = () => { const c = data.couple; store.saveCache({ couple: { events: c.events, people: c.people, memos: c.memos, etag: c.etag, url: c.url, at: c.sync.at } }); };
+  const coupleKnown = (e) => known(e) || (!!e && e.code === 'badUrl');
+  async function coupleRun() {
+    const st = store.settings().couple;
+    if (!couple || !st || !st.on) return;   // 꺼져 있으면 아무것도 하지 않음
+    const c = data.couple;
+    if (c.url && c.url !== st.url) { c.events = []; c.people = []; c.memos = []; c.etag = null; }   // 주소를 바꿨으면 옛 주소의 일정은 버림
+    try {
+      const r = await couple.fetchEvents({ url: st.url, etag: c.url === st.url ? c.etag : null });
+      if (!r.notModified) { c.events = r.events; c.people = r.people; c.memos = r.memos || []; c.etag = r.etag; }
+      c.url = st.url;
+      c.sync = { state: 'ok', at: Date.now() };
+      persistCouple(); push();
+    } catch (e) {
+      c.sync = { state: coupleKnown(e) ? e.code : 'failed', at: c.sync.at };   // 일정은 마지막 값 유지
+      push();
+      if (coupleKnown(e)) e.noRetry = true;   // 연결이 필요한 상태에서는 백오프로 두드리지 않음
+      throw e;
+    }
+  }
+
   const persist = () => store.saveCache({
     people: Object.fromEntries(Object.entries(data.people).map(([id, d]) => [id, { events: d.events, eventsAt: d.sync.calendar.at, tasks: d.tasks, tasksAt: d.sync.tasks.at }])),
     events: undefined, tasks: undefined, eventsAt: undefined, tasksAt: undefined,   // 옛 단일 캐시 키 정리
@@ -103,12 +127,18 @@ function createSync({ store, data, push, google, onSettings = () => {}, onExpire
         store.saveCache({ weather: data.weather });
       }),
     },
-    calendar: { every: 1 * MIN, run: () => perPerson('calendar', (p) => google.fetchEvents(p.id, p.calendar.ids.length ? p.calendar.ids : ['primary'])) },
+    calendar: { every: 1 * MIN, run: () => perPerson('calendar', (p) => google.fetchEvents(p.id, p.calendar.ids.length ? p.calendar.ids : ['primary'], (data.people[p.id] || {}).events)) },
     tasks: { every: 1 * MIN, run: () => perPerson('tasks', (p) => google.fetchTasks(p.id, p.tasks.listId || '@default')) },
+    couple: { every: 1 * MIN, run: coupleRun },
   });
   return {
     ...sched,
     // 연결 해제(remove=false: 자료를 비우고 '연결 필요' 상태로)·사람 삭제(remove=true: 항목 자체를 지움)
+    // 커플 앱 연결 해제: 받아 둔 일정도 비움
+    clearCouple() {
+      data.couple = { events: [], people: [], memos: [], etag: null, url: '', sync: { state: 'pending', at: undefined } };
+      store.saveCache({ couple: null }); push();
+    },
     clearPerson(id, remove = false) {
       if (remove) delete data.people[id];
       else data.people[id] = { events: [], tasks: [], sync: { calendar: { state: 'needAuth' }, tasks: { state: 'needAuth' } } };
@@ -124,3 +154,6 @@ module.exports = { createScheduler, createSync, backoff };
 // 개정 기록 | 2026-11-12 | 사람 여러 명 | 사용자 결정: 일정·메모를 사람별로 받아 data.people[id]에 보관, 한 사람 실패는 그 사람 것만 유지, 백오프는 전원 실패 때만
 
 // 개정 기록 | 2026-11-16 | 구글 만료 감지와 간편 재로그인 | 사용자 요청
+
+// 개정 기록 | 2026-12-03 | 일정 가져오기에 마지막 일정을 넘김(캘린더별 실패 격리) | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: couple 작업(1분·ETag·마지막 값 유지·백오프), clearCouple

@@ -71,6 +71,7 @@
     return M.buildModel({
       lang: S.lang, now, mode, weather: D.weather, slots: S.slots,
       sharedLabel: S.sharedLabel || '',
+      couple: S.couple && S.couple.on ? { on: true, events: (D.couple || {}).events || [], people: (D.couple || {}).people || [], memos: (D.couple || {}).memos || [], sync: (D.couple || {}).sync } : null,
       people: S.people.map((p) => {
         const d = (D.people || {})[p.id] || {};
         return {
@@ -199,7 +200,7 @@
   });
 
   // ----- 메인에서 오는 갱신 -----
-  api.onData((d) => { D = d; render(); });
+  api.onData((d) => { D = d; if (settings) settings.setData(d); render(); });
   api.onCommand((c) => {
     const r = K.command(ks, c.type);
     ks = r.state; r.actions.forEach(run); syncRing(); render();
@@ -222,7 +223,7 @@
     S = s;
     applyLang();
     ks = { ...ks, hotkeysOn: s.hotkeysOn };
-    if (settings) settings.update(s, D);
+    if (settings) { settings.update(s, D); settings.setData(D); }
     render();
   }
 
@@ -251,3 +252,4 @@
 // 개정 기록 | 2026-11-15 | buildModel에 sharedLabel 및 sharedCalendarIds 전달 | 사용자 요청
 
 // 개정 기록 | 2026-11-16 | 전체화면 전환 버튼과 창 상태 전달 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: 모델 조립에 커플 앱 일정·상태 전달

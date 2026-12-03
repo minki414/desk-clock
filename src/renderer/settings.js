@@ -392,6 +392,48 @@
       }, { cls: 'stack' });
     }
 
+    // 커플 앱(테토커플): 주소·토큰을 받아 시험한 뒤 연결(토큰은 메인이 암호화 저장하고 설정·화면에는 남지 않음). 상태는 메인이 보낸 data.couple.sync 로 갱신
+    let DATA = null, coupleStatusEl = null;
+    function coupleState() {
+      const c = S.couple || {}, st = DATA && DATA.couple && DATA.couple.sync;
+      if (!c.connected) return ['', U('coupleNone')];
+      if (!c.on) return ['', U('coupleConnected')];
+      const at = st && st.at ? ` · ${M.hhmm(st.at)}` : '';
+      if (!st || st.state === 'pending') return ['', U('couplePending')];
+      if (st.state === 'ok') return ['ok', U('coupleConnected') + at];
+      if (st.state === 'failed') return ['expired', U('coupleFailed') + at];
+      return ['expired', U('coupleNeed')];
+    }
+    function paintCoupleStatus() {
+      if (!coupleStatusEl || !coupleStatusEl.isConnected) return;
+      const [cls, txt] = coupleState();
+      coupleStatusEl.replaceChildren(h('i', { class: `sdot ${cls}` }), txt);
+    }
+    function couple() {
+      return field(U('couple'), U('coupleNote'), (commit) => {
+        const c = S.couple || { on: false, url: '', connected: false };
+        const status = h('p', { class: 'status' });
+        coupleStatusEl = status; paintCoupleStatus();
+        const rows = [h('div', { class: 'prow' }, status, h('div', { class: 'btns' }))];
+        if (c.connected) {
+          rows.push(h('div', { class: 'prow' }, h('span', { textContent: U('coupleOn') }), toggle(c.on, (v) => commit({ couple: { on: v } }).then(render), U('coupleOn'))));
+          rows.push(hint(c.url));
+          rows[0].lastChild.append(btn(U('coupleDisconnect'), async () => { await api.coupleDisconnect(); note.couple = ''; render(); }, 'danger sm'));
+        } else {
+          const url = h('input', { type: 'text', value: c.url, placeholder: U('coupleUrl'), spellcheck: false, 'aria-label': U('coupleUrl'), inputMode: 'url' });
+          const token = h('input', { type: 'password', placeholder: U('coupleToken'), autocomplete: 'off', spellcheck: false, 'aria-label': U('coupleToken') });
+          const go = btn(U('coupleConnect'), async () => {
+            go.disabled = true; note.couple = U('coupleWaiting'); render();
+            const r = await api.coupleConnect(url.value.trim(), token.value.trim());
+            note.couple = r.ok ? '' : r.error;
+            render();
+          }, 'primary sm');
+          rows.push(url, token, hint(note.couple), h('div', { class: 'btns' }, go));
+        }
+        return h('div', { class: 'blk' }, rows);
+      }, { cls: 'stack' });
+    }
+
     function weather() {
       return field(U('weather'), '', (commit) => {
         const manual = S.location.mode === 'manual';
@@ -502,7 +544,7 @@
       const old = root.querySelector('.body');
       const top = old && !resetScroll ? old.scrollTop : 0;
       const body = h('div', { class: 'body', role: 'tabpanel', 'aria-labelledby': `tab-${tab}` },
-        ...({ screen, keys, links: () => [googleClient(), people(), weather(), servers()], about }[tab]()).flat(Infinity).filter(Boolean));
+        ...({ screen, keys, links: () => [googleClient(), people(), couple(), weather(), servers()], about }[tab]()).flat(Infinity).filter(Boolean));
       const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map((id) => h('button', { type: 'button', role: 'tab', id: `tab-${id}`, class: 'tab', textContent: U(`tab.${id}`), 'aria-selected': String(id === tab), tabIndex: id === tab ? 0 : -1, on: {
         click: () => selectTab(id, true),
         keydown: (e) => {
@@ -561,7 +603,7 @@
       // 내가 방금 저장한 값이 돌아온 것이면 다시 그리지 않음('저장됨' 표시와 포커스를 지킴)
       if (isOpen && !root.contains(document.activeElement) && Date.now() - ownAt > 1500) render();
     }
-    return { open, close, update };
+    return { open, close, update, setData(d) { DATA = d; paintCoupleStatus(); } };
   }
 
   window.ClockSettings = { create };
@@ -585,3 +627,4 @@
 
 // 개정 기록 | 2026-11-16 | 감사 후속: 상태 복구와 반복 실행 제한 | 사용자 요청
 // 개정 기록 | 2026-11-17 | 정보 탭 업데이트 흐름 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: 연결 탭에 '커플 앱' 섹션(주소·토큰·연결/해제·상태), 메인이 보낸 data 로 상태 갱신

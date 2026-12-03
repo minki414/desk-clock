@@ -1,7 +1,7 @@
 // 창·전원·IPC 배선만 담당합니다. 실제 일은 각 모듈이 합니다.
 const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker, powerMonitor, shell, dialog, safeStorage, globalShortcut } = require('electron');
 const path = require('node:path');
-const { createStore, newPerson, MAX_PEOPLE } = require('./store');
+const { createStore, newPerson, normCouple, MAX_PEOPLE } = require('./store');
 const { createHotkeys } = require('./hotkey');
 const { createDispatcher } = require('./hotkeyActions');
 const dispatch = createDispatcher({ now: () => Date.now() });
@@ -12,6 +12,7 @@ const system = require('./system');
 const weather = require('./weather');
 const { createSync } = require('./sync');
 const { createGoogle } = require('./google');
+const { createCouple } = require('./couple');
 const autostart = require('./autostart');
 const { parseCombo } = require('../renderer/keycombo.js');
 const { t } = require('../renderer/i18n.js');
@@ -22,12 +23,13 @@ let timer = null;
 let foreground = null;
 let sync = null;
 let google = null;
+let couple = null;
 let health = null;
 let dimmer = null;
 let hotkey = null;
 let updater = null;
 // 렌더러로 보내는 최신 자료 묶음(캐시에서 시작해 갱신 때마다 덮어씀)
-const data = { weather: null, people: {}, sync: {}, health: 'ok', dimOverlay: 0 };
+const data = { weather: null, people: {}, couple: null, sync: {}, health: 'ok', dimOverlay: 0 };
 
 const send = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
 const pushData = () => send('data', data);
@@ -46,7 +48,7 @@ function bringToFront() {
 
 // 설정에 연결 상태(클라이언트 JSON 유무·사람별 토큰 유무)를 반영하고 화면에 알림
 function applyFlags() {
-  return store.patch({ google: { hasClient: google.hasClient() }, people: store.settings().people.map((p) => ({ ...p, google: { ...p.google, connected: google.isConnected(p.id) } })) });
+  return store.patch({ google: { hasClient: google.hasClient() }, couple: { connected: couple.hasToken() }, people: store.settings().people.map((p) => ({ ...p, google: { ...p.google, connected: google.isConnected(p.id) } })) });
 }
 const googleFlags = () => send('settings', applyFlags());
 // 설정창이 보낸 사람 id 가 실제 목록에 있는 것인지 확인(파일 이름에 쓰이므로)
@@ -59,7 +61,7 @@ function markExpired(id) {
 }
 
 // 일정·메모 받아오기 설정(켬/끔·캘린더 선택·메모 목록)이 바뀌었는지 비교하는 표식
-const feedSig = () => JSON.stringify(store.settings().people.map((p) => [p.id, p.calendar, p.tasks]));
+const feedSig = () => JSON.stringify([store.settings().people.map((p) => [p.id, p.calendar, p.tasks]), store.settings().couple.on, store.settings().couple.url]);
 
 // 자정에 일정 범위(오늘~7일 뒤)가 하루 밀리므로 바로 다시 가져옴
 function scheduleMidnight() {
@@ -170,13 +172,14 @@ function wireIpc() {
   ipcMain.handle('settings:set', (_e, patch) => {
     const sig = feedSig();
     store.patch(patch && typeof patch === 'object' ? patch : {});
-    const s = patch && patch.people ? applyFlags() : store.settings();   // 연결 표시는 설정창의 낡은 값이 아니라 토큰 파일이 정본
+    const s = patch && (patch.people || patch.couple) ? applyFlags() : store.settings();   // 연결 표시는 설정창의 낡은 값이 아니라 토큰 파일이 정본
     if (patch && 'customHotkeys' in patch) hotkey.apply(s.customHotkeys);
     if (patch && 'autoStart' in patch) autostart.apply(app, store.settings().autoStart);
     dimmer.tick();
     if (patch && patch.location) sync.refresh();
     else if (patch && 'lang' in patch) sync.refresh(['weather']);   // 날씨 지명도 새 언어로
     if (patch && patch.people && feedSig() !== sig) sync.refresh(['calendar', 'tasks']);
+    else if (patch && patch.couple && feedSig() !== sig) sync.refresh(['couple']);
     if (patch && patch.servers) health.check();
     send('settings', s);
     return s;
@@ -227,6 +230,26 @@ function wireIpc() {
   ipcMain.handle('google:lists', async (_e, id) => {
     if (!personOf(id)) return null;
     try { return await google.lists(id); } catch { return null; }   // null = 목록을 가져오지 못함
+  });
+  // 커플 앱: 주소·토큰을 한 번 받아 보고(저장 전 시험) 맞으면 토큰을 암호화 저장하고 켬. 토큰은 설정·렌더러에 남기지 않는다
+  ipcMain.handle('couple:connect', async (_e, url, token) => {
+    const msg = (code) => ({ badUrl: 'ui.coupleNoUrl', needAuth: token ? 'ui.coupleBadToken' : 'ui.coupleNoToken', tokenUnavailable: 'ui.coupleTokenStore' }[code] || 'ui.coupleNoReach');
+    try {
+      await couple.probe(url, token);
+      await couple.saveToken(token);
+    } catch (e) { return { ok: false, error: t(lang(), msg(e.code)) }; }
+    const cleaned = normCouple({ url }).url;
+    if (cleaned !== store.settings().couple.url) sync.clearCouple();
+    store.patch({ couple: { on: true, url: cleaned, connected: true } });
+    send('settings', applyFlags());
+    sync.refresh(['couple']);
+    return { ok: true };
+  });
+  ipcMain.handle('couple:disconnect', () => {
+    couple.clearToken();
+    sync.clearCouple();
+    store.patch({ couple: { on: false, connected: false } });
+    send('settings', applyFlags());
   });
   // 사람 추가(최대 4명)·삭제(마지막 한 명은 불가). 삭제하면 그 사람의 토큰 파일과 받아 둔 자료도 지움
   ipcMain.handle('people:add', () => {
@@ -290,9 +313,10 @@ if (!app.requestSingleInstanceLock()) {
       decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
     };
     google = createGoogle({ dir: store.dir, safe, openUrl: (u) => shell.openExternal(u), lang, onExpired: markExpired });
+    couple = createCouple({ dir: store.dir, safe });
     google.migrateLegacy();   // v1.3까지의 단일 토큰 파일 → 사람 1(실패하면 옛 파일 그대로 읽음)
     applyFlags();
-    sync = createSync({ store, data, push: pushData, google, onSettings: () => send('settings', store.settings()), onExpired: markExpired });
+    sync = createSync({ store, data, push: pushData, google, couple, onSettings: () => send('settings', store.settings()), onExpired: markExpired });
     health = system.createHealth({ getServers: () => store.settings().servers, onChange: (h) => { data.health = h; pushData(); } });
     dimmer = system.createDimmer({
       getSettings: store.settings,
@@ -304,6 +328,13 @@ if (!app.requestSingleInstanceLock()) {
     powerSaveBlocker.start('prevent-display-sleep');
     createWindow();
     sync.start();
+    // 한 번 쓰는 연결 파일이 있으면 커플 앱을 연결한다
+    couple.importSetup().then((url) => {
+      if (!url) return;
+      store.patch({ couple: { on: true, url, connected: true } });
+      send('settings', applyFlags());
+      sync.refresh(['couple']);
+    }).catch(() => {});
     health.start();
     dimmer.start();
     scheduleMidnight();
@@ -338,3 +369,4 @@ if (!app.requestSingleInstanceLock()) {
 
 // 개정 기록 | 2026-11-16 | 감사 후속: 상태 복구와 반복 실행 제한 | 사용자 요청
 // 개정 기록 | 2026-11-17 | 수동 업데이트 IPC와 설치 전 정리 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: couple:connect/disconnect 통로·연결 표시·설정 변경 시 갱신

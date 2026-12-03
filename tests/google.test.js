@@ -281,3 +281,31 @@ for (const failure of ['invalid_grant', 'http500', 'network']) {
   });
 }
 // 개정 기록 | 2026-11-16 | 목록 만료·일시 오류·멱등성 회귀 시험 | 사용자 요청
+
+test('캘린더별 실패 격리: 사라진 캘린더는 빼고, 일시 실패는 마지막 일정 유지, 전부 실패·인증 만료는 throw', async (t) => {
+  const dir = tmpDir(), safe = fakeSafe();
+  try {
+    fs.writeFileSync(path.join(dir, 'google-client.json'), JSON.stringify({ installed: { client_id: 'cid' } }));
+    fs.writeFileSync(path.join(dir, 'google-token-p1.bin'), await safe.encrypt('R'));
+    let status = {}, expired = false;
+    t.mock.method(globalThis, 'fetch', async (u) => {
+      const url = String(u);
+      if (url.includes('/token')) return expired ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }) : new Response(JSON.stringify({ access_token: 'A', expires_in: 3600 }));
+      const cal = decodeURIComponent(url.split('/calendars/')[1].split('/events')[0]);
+      if (status[cal] === 'net') throw new Error('offline');
+      if (status[cal]) return new Response('{}', { status: status[cal] });
+      return new Response(JSON.stringify({ items: [{ summary: 'new-' + cal, start: { date: '2026-12-03' } }] }));
+    });
+    const g = G.createGoogle({ dir, safe, openUrl: () => {} });
+    const prev = [{ title: 'old-b', calId: 'b' }, { title: 'old-c', calId: 'c' }];
+    const titles = async () => (await g.fetchEvents('p1', ['a', 'b', 'c'], prev)).map((e) => e.title);
+    assert.deepEqual(await titles(), ['new-a', 'new-b', 'new-c']);
+    status = { b: 404, c: 410 }; assert.deepEqual(await titles(), ['new-a']);
+    status = { b: 500, c: 'net' }; assert.deepEqual(await titles(), ['new-a', 'old-b', 'old-c']);
+    status = { a: 500, b: 404, c: 'net' }; await assert.rejects(titles(), (e) => e.code !== 'expired');
+    status = {}; expired = true;
+    const fresh = G.createGoogle({ dir, safe, openUrl: () => {} });
+    await assert.rejects(fresh.fetchEvents('p1', ['a', 'b']), (e) => e.code === 'expired' || e.code === 'needAuth');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+// 개정 기록 | 2026-12-03 | 캘린더별 실패 격리 시험 | 사용자 요청

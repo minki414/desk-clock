@@ -14,7 +14,7 @@ async function boot({ startAt = 10000 } = {}) {
   let settings = defaults(), connected = false, syncOptions, googleOptions, win;
   settings.people[0].google = { connected: false, expired: true, account: 'old@example.test' };
   settings.people[0].calendar.ids = ['chosen']; settings.people[0].tasks.listId = 'chosen-list';
-  const store = { settings: () => settings, patch(p) { settings = { ...settings, ...p }; if (p.people) settings.people = normPeople(p.people, settings.lang); return settings; } };
+  const store = { settings: () => settings, patch(p) { const prevCouple = settings.couple; settings = { ...settings, ...p }; if (p.couple) settings.couple = { ...prevCouple, ...p.couple }; if (p.people) settings.people = normPeople(p.people, settings.lang); return settings; } };
   const app = new EventEmitter(); Object.assign(app, { requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath: () => '', quit: () => {}, getVersion: () => 'test' });
   class Window extends EventEmitter {
     constructor() { super(); win = this; this.fullscreen = true; this.focused = false; this.webContents = { send: (ch,v) => sent.push([ch,v]), on: () => {}, setWindowOpenHandler: () => {} }; }
@@ -30,6 +30,10 @@ async function boot({ startAt = 10000 } = {}) {
     lists: async () => ({ calendars: [{ id:'new@example.test',primary:true }], taskLists:[] }),
     disconnect: async () => {connected=false;},
   };
+  // 커플 앱(선택 기능): 토큰 보관소·네트워크는 가짜
+  const couple = { importSetup: async () => null, token: null, hasToken() { return !!this.token; }, clearToken() { this.token = null; },
+    probe: async (url, token) => { calls.push(['probe', url, token]); if (token === 'bad') throw Object.assign(new Error('x'), { code: 'needAuth' }); if (url === 'ftp://x') throw Object.assign(new Error('x'), { code: 'badUrl' }); return {}; },
+    saveToken: async (t) => { couple.token = t; } };
   const shortcut = { register: (a,cb) => { if(taken)return false;registered.set(a,cb);return true; }, unregister: a => registered.delete(a) };
   let timerPhase = 'idle';
   app.isPackaged = true;
@@ -43,17 +47,18 @@ async function boot({ startAt = 10000 } = {}) {
     './hotkey': require('../src/main/hotkey'),
     './hotkeyActions': require('../src/main/hotkeyActions'),
     electron: { app, BrowserWindow: Window, Menu: { setApplicationMenu() {} }, ipcMain: { handle: (n,fn) => handlers[n]=fn }, powerSaveBlocker: { start() {} }, powerMonitor:new EventEmitter(), shell:{},dialog:{},safeStorage:{},globalShortcut:shortcut },
-    './store': { createStore: () => store }, './timer': { createTimer: () => ({ snapshot: () => ({phase:timerPhase}) }) },
+    './store': { createStore: () => store, normCouple: require('../src/main/store').normCouple }, './timer': { createTimer: () => ({ snapshot: () => ({phase:timerPhase}) }) },
     './launcher': {launchSlot:async slot=>{calls.push(['launch',slot.key]);return {ok:true};}}, './foreground': { shouldReturn:()=>false,createForeground: () => ({ cancelWait: () => calls.push(['cancel']),allowSetForegroundWindow(){},getSlotWindow:()=>null,isWindowAlive:()=>false,decideLaunch:()=> 'launch',watch(){},waitStable(){} }) },
     './system': { createHealth: () => ({start(){},check(){}}), createDimmer: () => ({start(){},tick(){},restoreSync(){}}),
       affectOtherWindows:(a,pid)=>{calls.push(['others',a,pid]);return 2;},volume:up=>calls.push(['volume',up]),mediaKey:a=>calls.push(['media',a]),screenOff:()=>calls.push(['screenOff']) },
-    './weather': {}, './sync': { createSync: opts => {syncOptions=opts;return {start(){},refresh: v=>calls.push(['refresh',v]),clearPerson:()=>{}};} },
+    './weather': {}, './sync': { createSync: opts => {syncOptions=opts;return {start(){},refresh: v=>calls.push(['refresh',v]),clearPerson:()=>{},clearCouple:()=>calls.push(['clearCouple'])};} },
     './google': { createGoogle: opts => { googleOptions=opts; return google; } }, './autostart': { apply() {} },
+    './couple': { createCouple: () => couple },
   };
   const main = path.join(__dirname,'../src/main/main.js');
   vm.runInNewContext(fs.readFileSync(main,'utf8'), { require: n => n in modules ? modules[n] : require(n.startsWith('../renderer/') ? path.join(__dirname,'../src/renderer',path.basename(n)) : n), __dirname:path.dirname(main), setTimeout:()=>0, Date:ClockDate, console, process:{pid:17} });
   await Promise.resolve(); await Promise.resolve();
-  return { handlers, sent, calls, registered, win, app, store, syncOptions, googleOptions, google, autoUpdater, setTimerPhase: p => timerPhase = p, advance:ms=>clock+=ms,setTaken:v=>taken=v };
+  return { couple, handlers, sent, calls, registered, win, app, store, syncOptions, googleOptions, google, autoUpdater, setTimerPhase: p => timerPhase = p, advance:ms=>clock+=ms,setTaken:v=>taken=v };
 }
 
 test('update install waits for running paused and ringing timers', async () => {
@@ -192,3 +197,23 @@ test('connect account lookup preserves expiry reported by the common callback', 
 
 // 개정 기록 | 2026-11-16 | 슬롯 중복 실행 판정을 메인으로 통합 | 사용자 요청
 // 개정 기록 | 2026-11-17 | 업데이터 격리 주입 | 사용자 요청
+
+test('couple connect: probes first, stores the token only on success, never in settings; disconnect clears it', async () => {
+  const b = await boot();
+  const bad = await b.handlers['couple:connect'](null, 'https://h.ts.net/bd/', 'bad');
+  assert.equal(bad.ok, false); assert.equal(b.couple.token, null);
+  assert.equal((await b.handlers['couple:connect'](null, 'ftp://x', 'tok')).ok, false);
+  assert.equal(b.couple.token, null);
+  const ok = await b.handlers['couple:connect'](null, 'https://h.ts.net/bd/', ' tok ');
+  assert.equal(ok.ok, true);
+  assert.equal(b.couple.token, ' tok ');   // 보관소 쪽에서 다듬음(couple.js saveToken)
+  assert.deepEqual(b.store.settings().couple.on, true);
+  assert.equal(b.store.settings().couple.url, 'https://h.ts.net/bd');
+  assert.ok(b.calls.some((c) => c[0] === 'refresh' && c[1] && c[1][0] === 'couple'));
+  assert.ok(!JSON.stringify(b.store.settings()).includes('tok'));   // 토큰은 설정에 남지 않음
+  assert.ok(!JSON.stringify(b.sent).includes('"tok"'));
+  await b.handlers['couple:disconnect']();
+  assert.equal(b.couple.token, null);
+  assert.ok(b.calls.some((c) => c[0] === 'clearCouple'));
+  assert.equal(b.store.settings().couple.on, false);
+});

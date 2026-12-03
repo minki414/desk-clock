@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('clockApi', {
   googleConnect: invoke('google:connect'),
   googleDisconnect: invoke('google:disconnect'),
   googleLists: invoke('google:lists'),
+  coupleConnect: invoke('couple:connect'),
+  coupleDisconnect: invoke('couple:disconnect'),
   addPerson: invoke('people:add'),
   removePerson: invoke('people:remove'),
   searchPlace: invoke('weather:search'),
@@ -53,3 +55,4 @@ contextBridge.exposeInMainWorld('clockApi', {
 
 // 개정 기록 | 2026-11-16 | customHotkeys 목록 배선 | 사용자 요청
 // 개정 기록 | 2026-11-17 | 업데이트 API 노출 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: coupleConnect·coupleDisconnect 통로

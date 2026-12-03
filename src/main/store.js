@@ -67,6 +67,13 @@ function normPeople(list, lang) {
   return out.length ? out : [defaultPerson(1, lang)];
 }
 
+// 커플 앱(테토커플) 연결. 토큰은 설정이 아니라 암호화 파일(couple-token.bin)에 있고, connected 는 그 파일이 있는지 보여 주는 표시일 뿐(메인이 채움)
+// 개발 판단: 주소는 쿼리·해시 없이 300자까지만 저장한다(검증은 couple.js 의 cleanUrl 이 요청 때 다시 함).
+function normCouple(c) {
+  const o = isObj(c) ? c : {};
+  return { on: !!o.on, url: typeof o.url === 'string' ? o.url.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').slice(0, 300) : '', connected: !!o.connected };
+}
+
 const defaults = () => ({
   settingsVersion: 4,         // 기본값 바뀜을 한 번만 옛 설정에 적용하는 표식(3: 사람 목록)
   lang: 'ko',                 // ko | zh | en — 화면 언어. 설정에 없으면 한국어
@@ -83,6 +90,7 @@ const defaults = () => ({
   slots: defaultSlots(),
   location: { mode: 'auto', name: '', lat: null, lon: null, id: null },   // id: 지오코딩 지명 번호(언어를 바꾸면 이 번호로 이름을 다시 받음)
   google: { hasClient: false },   // 클라이언트 파일 유무만(연결·캘린더·메모 목록은 사람별 people 로 옮김)
+  couple: { on: false, url: '', connected: false },   // 커플 앱 일정 받아오기(선택)
   sharedLabel: '',            // 공유 일정 표시 문구(기본 사전값 '우리', 최대 6자)
   people: [defaultPerson(1, 'ko')],
   servers: [],
@@ -123,6 +131,7 @@ function createStore(dir) {
   let settings = withDefaults(defaults(), saved);
   settings.customHotkeys = normHotkeys(settings.customHotkeys);
   settings.lang = norm(settings.lang);   // 알 수 없는 값은 한국어로
+  settings.couple = normCouple(settings.couple);
   settings.people = normPeople(isObj(saved) && Array.isArray(saved.people) ? saved.people : settings.people, settings.lang);
   // 1회 이관: 버전 2 이전 설정은 야간 감광을 끄고 색 모드를 라이트로(옛 기본이 켬·자동이라 저장돼 있음). 감광 중이던 밝기는 dimmer.tick()이 복구
   // 1회 이관(버전 3): 단일 구글 연결(캘린더 선택·메모 목록)을 사람 1로 옮김. 토큰 파일은 google.js 가 따로 옮기므로 재로그인이 필요 없다.
@@ -160,6 +169,7 @@ function createStore(dir) {
         if (!(k in settings)) continue;
         if (k === 'lang' && norm(p[k]) !== p[k]) continue;   // 지원하지 않는 언어 값은 무시
         if (k === 'customHotkeys') { next[k] = normHotkeys(p[k]); continue; }
+        if (k === 'couple') { next[k] = normCouple({ ...settings.couple, ...(isObj(p[k]) ? p[k] : {}) }); continue; }
         if (k === 'sharedLabel') {
           next[k] = typeof p[k] === 'string' ? p[k].trim().slice(0, 6) : '';
           continue;
@@ -177,7 +187,7 @@ function createStore(dir) {
   };
 }
 
-module.exports = { createStore, defaults, withDefaults, writeAtomic, normPeople, newPerson, defaultPerson, MAX_PEOPLE };
+module.exports = { normCouple, createStore, defaults, withDefaults, writeAtomic, normPeople, newPerson, defaultPerson, MAX_PEOPLE };
 // 개정 기록 | 2026-11-11 | 최초 작성 | 설계서 §1 설정·캐시 행
 // 개정 기록 | 2026-11-11 | v1.2 | autoStart 기본값 추가 | docs/v1.2-brief.md §3
 // 개정 기록 | 2026-11-11 | 단축키 포커스 전용 | 사용자 결정: nightDim 기본 끔 + settingsVersion 2 이관(옛 설정의 nightDim 끔)
@@ -193,3 +203,4 @@ module.exports = { createStore, defaults, withDefaults, writeAtomic, normPeople,
 // 개정 기록 | 2026-11-16 | 구글 만료 감지와 간편 재로그인 | 사용자 요청
 
 // 개정 기록 | 2026-11-16 | customHotkeys v4 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: couple {on,url,connected} 설정 추가(토큰은 couple-token.bin)

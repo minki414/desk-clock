@@ -201,16 +201,21 @@ function createGoogle({ dir, safe, openUrl, now = Date.now, lang = () => 'ko', o
   async function api(id, url, retry = true) {
     const res = await fetch(url, { headers: { authorization: `Bearer ${await accessToken(id)}` }, signal: AbortSignal.timeout(15000) });
     if (res.status === 401 && retry) { delete access[id]; return api(id, url, false); }
-    if (!res.ok) throw fail('failed', `HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(fail('failed', `HTTP ${res.status}`), { status: res.status });
     return res.json();
   }
 
-  // 오늘 0시부터 8일 치(오늘 + 내일부터 7일)
-  async function fetchEvents(id, calendarIds) {
+  // 오늘 0시부터 8일 치(오늘 + 내일부터 7일). prev = 그 사람의 마지막 일정
+  // 캘린더 하나가 실패해도 나머지는 갱신한다: 사라진 캘린더(404·410)는 빼고, 일시 실패는 그 캘린더의 마지막 일정을 유지. 인증 문제나 전부 실패면 그대로 throw
+  async function fetchEvents(id, calendarIds, prev = []) {
     const from = new Date(); from.setHours(0, 0, 0, 0);
     const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: new Date(from.getTime() + 8 * DAY).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '100' });
-    const lists = await Promise.all(calendarIds.map(async (cal) => normalizeEvents((await api(id, `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events?${q}`)).items, isHolidayCalendar(cal), cal)));
-    return lists.flat();
+    const results = await Promise.allSettled(calendarIds.map(async (cal) => normalizeEvents((await api(id, `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events?${q}`)).items, isHolidayCalendar(cal), cal)));
+    const errs = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+    const auth = errs.find((e) => ['expired', 'needAuth', 'tokenUnavailable'].includes(e.code));
+    if (auth || (errs.length && errs.length === results.length)) throw auth || errs[0];
+    return results.flatMap((r, i) => r.status === 'fulfilled' ? r.value
+      : [404, 410].includes(r.reason.status) ? [] : prev.filter((ev) => ev.calId === calendarIds[i]));
   }
   async function fetchTasks(id, listId) {
     return normalizeTasks(await api(id, `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId).replace('%40', '@')}/tasks?showCompleted=false&maxResults=100`));
@@ -238,3 +243,5 @@ module.exports = { createGoogle, pkcePair, challengeOf, buildAuthUrl, normalizeE
 // 개정 기록 | 2026-11-16 | 구글 만료 감지와 간편 재로그인 | 사용자 요청
 
 // 개정 기록 | 2026-11-16 | 모든 API의 토큰 만료를 공통 콜백으로 전달 | 사용자 요청
+
+// 개정 기록 | 2026-12-03 | 캘린더 하나의 실패가 그 사람 일정 전체를 멈추지 않게 함 | 사용자 요청

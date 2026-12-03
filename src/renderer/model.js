@@ -40,8 +40,13 @@
   //    - 중복은 하나로 합침(공유 판정된 것 우선).
   // 3. 표시 켜짐 조건: 캘린더를 켠 사람이 2명 이상이거나 공유 캘린더가 하나라도 있으면 출처 표시 켬.
   // 4. 공유 문구: 설정 sharedLabel(기본 사전값 '우리', 최대 6자).
-  function mergeEvents(people, lang = 'ko', sharedLabel = '') {
+  // 5. 커플 앱(선택, couple = { on, events, people:[{id,name}] }): 서버가 정한 출처가 구글 판정보다 앞선다.
+  //    who 'couple' -> 공유 문구, who 가 사람 id -> 그 사람 이름(목록에 없으면 표시 없음). 같은 일정(iCalUID 없음 -> 시작+제목)이 구글에서도 오면 한 번만 보인다.
+  //    커플 앱이 켜져 있으면 출처 표시는 항상 켬.
+  function mergeEvents(people, lang = 'ko', sharedLabel = '', couple = null) {
     const on = (people || []).filter((p) => p && p.calendarOn);
+    const coupleOn = !!(couple && couple.on);
+    const coupleNames = new Map(((coupleOn && couple.people) || []).map((p) => [String(p.id), p.name]));
 
     // Path 1: 2명 이상이 선택한 캘린더 id
     const calSelectedCount = new Map();
@@ -66,7 +71,7 @@
 
     // 표시 켜짐 조건
     const hasAnySharedCal = markedSharedCals.size > 0 || multiSelectedCals.size > 0;
-    const showOrigin = on.length >= 2 || hasAnySharedCal;
+    const showOrigin = on.length >= 2 || hasAnySharedCal || coupleOn;
 
     // 공유 일정 표시 문구
     const defaultUs = I18N.t(lang, 'person.us');
@@ -92,13 +97,23 @@
       });
     });
 
+    // 커플 앱 일정은 구글 일정과 같은 묶음에 넣어 중복을 합친다
+    if (coupleOn) {
+      (couple.events || []).forEach((e) => {
+        let g = groups.find((grp) => grp.events.some((x) => matches(x.e, e)));
+        if (!g) { g = { events: [] }; groups.push(g); }
+        g.events.push({ e, person: { id: '@couple' }, sharedCal: false, couple: true });
+      });
+    }
+
     return groups.map((g) => {
       const distinctPeople = new Set(g.events.map((x) => x.person.id || x.person.name || x.person));
+      const ce = g.events.find((x) => x.couple);
       const hasSharedCal = g.events.some((x) => x.sharedCal);
-      const multiAccount = distinctPeople.size >= 2;
+      const multiAccount = [...distinctPeople].filter((id) => id !== '@couple').length >= 2;
 
       // 대표 이벤트: 공유 판정된 것 우선
-      const rep = (hasSharedCal ? g.events.find((x) => x.sharedCal) : g.events[0]).e;
+      const rep = (hasSharedCal ? g.events.find((x) => x.sharedCal) : g.events.find((x) => !x.couple) || g.events[0]).e;
       const isHoliday = !!rep.holiday;
 
       let who = null;
@@ -107,6 +122,10 @@
       if (!showOrigin || isHoliday) {
         who = null;
         whoKind = null;
+      } else if (ce) {
+        const w = ce.e.coupleWho;
+        if (w === 'couple') { who = sharedText; whoKind = 'shared'; }
+        else if (coupleNames.get(String(w))) { who = coupleNames.get(String(w)); whoKind = 'person'; }
       } else if (hasSharedCal || multiAccount) {
         who = sharedText;
         whoKind = 'shared';
@@ -181,8 +200,12 @@
   // 묶음당 상한은 3개, 보이는 묶음이 3개 이상이면 2개(메모 칸 높이를 넘지 않게). 넘친 개수는 moreText('외 n건')로 묶음마다 따로.
   // 개발 판단: 메모가 하나도 없는 사람은 묶음을 만들지 않는다(빈 이름표가 자리만 차지하므로). 이름을 보일지는 켠 사람 수 기준이라 그대로다.
   // p: [{ name, tasksOn, memos }]
-  function buildMemoGroups(people, lang = 'ko') {
-    const on = people.filter((p) => p.tasksOn);
+  // 커플 앱(선택)의 우리 메모(테토커플 1.6.0)는 맨 앞 묶음('우리' 또는 공유 문구). 구글 메모를 켠 사람이 없으면 이름표 없이 메모만 — 구글 연동 없이도 메모 칸이 찬다
+  function buildMemoGroups(people, lang = 'ko', couple = null, sharedLabel = '') {
+    const us = couple && couple.on && (couple.memos || []).length
+      ? { name: (sharedLabel && String(sharedLabel).trim()) ? String(sharedLabel).trim().slice(0, 6) : I18N.t(lang, 'person.us'), tasksOn: true, memos: couple.memos }
+      : null;
+    const on = [...(us ? [us] : []), ...people.filter((p) => p.tasksOn)];
     const names = on.length >= 2;
     const filled = on.filter((p) => (p.memos || []).length);
     const cap = !names ? 4 : filled.length >= 3 ? 2 : 3;
@@ -202,6 +225,11 @@
       return text && people.length >= 2 ? I18N.t(lang, 'status.withWho', { who: p.name, text }) : text;
     }).filter(Boolean);
     return list.length ? list.join(' / ') : null;
+  }
+
+  // 커플 앱 상태 문장(켜져 있을 때만). 일정 상태 줄에 이어 붙인다
+  function buildCoupleStatus(lang, couple) {
+    return couple && couple.on ? I18N.statusText(lang, 'couple', couple.sync) : null;
   }
 
   function buildLegend(slots, lang = 'ko') {
@@ -226,7 +254,7 @@
   // o: { lang, now, mode, weather(원자료: place·tempC·code·hiC·loC·umbrella·mask)|null, people:[{ id, name, calendarOn, tasksOn, events, memos, sync:{calendar,tasks} }], slots, timer(phase·input·invalidAt·remainingMs·totalMs), hotkeysOn, pressedKey, sync(날씨), health }
   function buildModel(o) {
     const lang = I18N.norm(o.lang), now = o.now;
-    const events = mergeEvents(o.people, lang, o.sharedLabel);
+    const events = mergeEvents(o.people, lang, o.sharedLabel, o.couple);
     const today = buildToday(events, now, 4, lang);
     const L = I18N.stageLabels(lang);
     L.todayMore = today.todayMore ? I18N.t(lang, 'stage.more', { n: today.todayMore }) : '';
@@ -237,15 +265,15 @@
       dateLong: I18N.fmtDate(lang, now, 'long'), dateShort: I18N.fmtDate(lang, now, 'short'), dateMonthDay: I18N.fmtDate(lang, now, 'monthDay'),
       dateMonth: I18N.fmtDate(lang, now, 'month'), dateDow: I18N.fmtDate(lang, now, 'dow'), dateNum: I18N.fmtDate(lang, now, 'num'), dateDowShort: I18N.fmtDate(lang, now, 'dowShort'),
       weather: w ? { ...w, label: I18N.weatherLabel(lang, w.code), icon: I18N.weatherIcon(w.code) } : null,
-      ...today, week: buildWeek(events, now, lang), memoGroups: buildMemoGroups(o.people, lang),
+      ...today, week: buildWeek(events, now, lang), memoGroups: buildMemoGroups(o.people, lang, o.couple, o.sharedLabel),
       timer: { ...o.timer, hint: timerHint(lang, o.timer) },
       legend: buildLegend(o.slots, lang), hotkeysOn: o.hotkeysOn, pressedKey: o.pressedKey || null,
-      status: { calendar: buildStatus(lang, 'calendar', o.people), tasks: buildStatus(lang, 'tasks', o.people), weather: I18N.statusText(lang, 'weather', sync.weather) },
+      status: { calendar: [buildStatus(lang, 'calendar', o.people), buildCoupleStatus(lang, o.couple)].filter(Boolean).join(' / ') || null, tasks: buildStatus(lang, 'tasks', o.people), weather: I18N.statusText(lang, 'weather', sync.weather) },
       health: o.health || 'ok',
     };
   }
 
-  return { isNight, nextNightEnd, effectiveMode, mergeEvents, buildToday, buildWeek, buildMemoGroups, buildStatus, buildLegend, buildModel, timerHint, hhmm };
+  return { buildCoupleStatus, isNight, nextNightEnd, effectiveMode, mergeEvents, buildToday, buildWeek, buildMemoGroups, buildStatus, buildLegend, buildModel, timerHint, hhmm };
 });
 // 개정 기록 | 2026-11-11 | 최초 작성 | 테마 계약 모델(오늘 4건·7칸 주간·메모 4건)
 // 개정 기록 | 2026-11-11 | v1.3 | 언어(lang) 인자, 요일·'종일'·범례를 사전으로, buildModel 신설(앱·예시 모델 공용), 주간 칸 tip | docs/v1.3-i18n-brief.md
@@ -254,3 +282,4 @@
 // 개정 기록 | 2026-11-15 | 캘린더 기반 일정 출처(공유/개인) 판정 및 sharedLabel 반영 | 사용자 요청
 
 // 개정 기록 | 2026-11-16 | 구글 만료 감지와 간편 재로그인 | 사용자 요청
+// 개정 기록 | 2026-12-03 | 커플 앱 연동 | 사용자 요청: mergeEvents 에 커플 앱 일정(우리/사람 이름)·중복 합침, 상태 문장 이어 붙임
